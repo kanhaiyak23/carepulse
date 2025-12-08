@@ -6,6 +6,8 @@ import { getRecentAppointmentList } from "@/lib/actions/appointment.actions";
 import {DataTable} from "@/components/table/DataTable";
 import {columns} from "@/components/table/columns";
 
+export const dynamic = "force-dynamic";
+
 const Admin = async() => {
     const appointments = await getRecentAppointmentList()
    
