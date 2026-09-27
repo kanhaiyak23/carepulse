@@ -1,15 +1,22 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import  {getAppointment}  from "@/lib/actions/appointment.actions";
 import { Doctors } from "@/constants";
 
 import { formatDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-const success = async({params:{userId},searchParams}:SearchParamProps) => {
-    const appointmentId = searchParams.appointmentId as string;
-    const appointment = await getAppointment(appointmentId);
-    const doctor = Doctors.find((doc)=>doc.name === appointment.primaryPhysician)
+const success = async ({ params, searchParams }: {
+  params: Promise<{ userId: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) => {
+    const { userId } = await params;
+    const resolvedSearchParams = await searchParams;
+    const appointmentId = (resolvedSearchParams?.appointmentId as string) || "";
+    const appointment = appointmentId ? await getAppointment(appointmentId).catch(() => null) : null;
+    if (!appointment) redirect(`/patients/${userId}/new-appointment`);
+    const doctor = Doctors.find((doc)=>doc.name === appointment?.primaryPhysician)
   return (
     <div className="flex h-screen max-h-screen px-[5%]">
       <div className="success-img">
@@ -38,14 +45,14 @@ const success = async({params:{userId},searchParams}:SearchParamProps) => {
         <section className="request-details">
             <p>Requested appointment details:</p>
             <div className="flex items-center gap-3">
-                <Image
-                  src={doctor?.image!}
-                  alt={doctor?.name!}
+                {doctor && <Image
+                  src={doctor.image}
+                  alt={doctor.name}
                   width={64}
                   height={64}
                   className="size-6 "
-                />
-                <p className="whitespace-nowrap ">Dr.{doctor?.name}</p>
+                />}
+                <p className="whitespace-nowrap ">Dr. {doctor?.name ?? appointment.primaryPhysician}</p>
                
             </div>
             <div className="flex items-center gap-2">

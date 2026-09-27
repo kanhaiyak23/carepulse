@@ -5,6 +5,7 @@ import { formatDateTime } from "../utils";
 import { parseStringify } from "../utils";
 import { Appointment } from "@/types/appwrite.types";
 import { revalidatePath } from "next/cache";
+import { assertAdmin } from "./admin.actions";
 export const createAppointment = async (appointment: CreateAppointmentParams) => {
     try {
         const newAppointment = await database.createDocument(DATABASE_ID!, APPOINTMENT_COLLECTION_ID!, ID.unique(), appointment)
@@ -28,6 +29,7 @@ export const getAppointment = async (appointmentId: string) => {
 }
 
 export const getRecentAppointmentList = async () => {
+    await assertAdmin()
     try {
         const appointments = await database.listDocuments(DATABASE_ID!, APPOINTMENT_COLLECTION_ID!, [Query.orderDesc('$createdAt')])
         const initialCounts = {
@@ -61,27 +63,27 @@ export const getRecentAppointmentList = async () => {
 
 }
 export const updateAppointment = async ({ appointmentId, userId, appointment, type }: UpdateAppointmentParams) => {
+    await assertAdmin()
     try {
         const updatedAppointment = await database.updateDocument(DATABASE_ID!, APPOINTMENT_COLLECTION_ID!, appointmentId, appointment)
         if (!updatedAppointment) {
             throw new Error('Appointment not found')
         }
-        console.log(appointment)
-        // TODO sms message notification
-        const smsMessage = `Hi ${appointment.name}, it's Carepulse. ${type === 'schedule'
-                ? `Your appointment has been scheduled for ${formatDateTime(appointment.schedule).dateTime } with Dr.${
+        // SMS message notification
+        const smsMessage = `Hi, it's Carepulse. ${type === 'schedule'
+                ? `Your appointment has been scheduled for ${formatDateTime(appointment.schedule).dateTime } with Dr. ${
                     appointment.primaryPhysician}`
                 : `We regret to inform you that your appointment has been cancelled for the following reason: ${appointment.cancellationreason}`
             }`;
-        await sendSMSNotification(userId,smsMessage)
-
+        if (userId) {
+            await sendSMSNotification(userId, smsMessage);
+        }
 
         revalidatePath('/admin') //used for show updates
         return parseStringify(updatedAppointment)
     }
     catch (err) {
         console.error("Error updating appointment:", err);
-
     }
 
 

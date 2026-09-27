@@ -4,9 +4,10 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import RegisterForm from "@/components/forms/RegisterForm";
 import { getUser,getPatient } from "@/lib/actions/patient.actions";
-const register = async({ params }: { params: { userId: string } })=>{
-   const userId = params.userId;
-  const user = await getUser(userId);
+const register = async ({ params }: { params: Promise<{ userId: string }> })=>{
+   const { userId } = await params;
+   const user = await getUser(userId);
+   if (!user) redirect('/');
    const patient = await getPatient(userId);
    if (patient) redirect(`/patients/${userId}/new-appointment`);
   

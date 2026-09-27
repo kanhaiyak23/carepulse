@@ -25,6 +25,7 @@ export enum FormFieldType {
 const PatientForm = () => {
     const router = useRouter();
     const[isLoading,setisLoading] =useState(false);
+    const [error, setError] = useState("");
   // 1. Define your form.
   const form = useForm<z.infer<typeof UserFormValidation>>({
     resolver: zodResolver(UserFormValidation),
@@ -40,32 +41,21 @@ const PatientForm = () => {
 
   // 2. Define a submit handler.
   async function onSubmit({name,email,phone}: z.infer<typeof UserFormValidation>) {
-    console.log("Submitting:", { name, email, phone });
     setisLoading(true);
+    setError("");
     try{
-        const userData = {
-            name,
-            email,
-            phone
-        } 
-        console.log("User Data to be sent:", userData);
-        const user = await createUser(userData);
-        console.log("Response from createUser:", user);
+        const user = await createUser({ name, email, phone });
         if(user){
             router.push(`/patients/${user.$id}/register`)
+            return;
         }
-        else{
-            console.log("User creation failed: No user returned")
-        }
-
-
-
+        setError("This email or phone number is already linked to another account.");
     }
     catch(error){
         console.error(error);
-        // Handle form submission errors.
-      // Handle form validation errors.
+        setError("Something went wrong. Please try again.");
     }
+    setisLoading(false);
   }
   return (
     <Form {...form}>
@@ -100,6 +90,8 @@ const PatientForm = () => {
           placeholder="(555) 123-4567"
           
         />
+
+        {error && <p className="shad-error text-14-regular" role="alert">{error}</p>}
 
         <SubmitButton isLoading={isLoading}>Get Started</SubmitButton>
       </form>

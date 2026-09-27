@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { redirect } from "next/navigation";
 
 import { getPatient } from "@/lib/actions/patient.actions";
 import AppointmentForm from "@/components/forms/AppointmentForm";
@@ -9,6 +10,7 @@ export default async function NewAppointment({ params }: SearchParamProps) {
 
     
     const patient = await getPatient(userId);
+    if (!patient) redirect(`/patients/${userId}/register`);
     
      // you can use patient data here to populate the form fields.
     

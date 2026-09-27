@@ -3,9 +3,12 @@ import Link from "next/link";
 
 import PatientForm from "@/components/forms/PatientForm";
 import PassKeyModal from "@/components/PassKeyModal";
+import { redirect } from "next/navigation";
+import { isAdminSession } from "@/lib/actions/admin.actions";
 
 export default async function Home({searchParams}:SearchParamProps) {
-  const isAdmin = searchParams ? (await searchParams).admin === 'true' : false;
+  const isAdmin = (await searchParams)?.admin === 'true';
+  if (isAdmin && await isAdminSession()) redirect('/admin');
   
   
   return (

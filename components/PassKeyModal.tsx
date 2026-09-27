@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,51 +19,35 @@ import {
 } from "@/components/ui/input-otp";
 
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
-import { decryptKey, encryptKey } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+import { verifyAdminPasskey } from "@/lib/actions/admin.actions";
 const PassKeyModal = () => {
   const router = useRouter();
-  const path = usePathname()
   const [open, setOpen] = useState(true);
   const [passkey, setPasskey] = useState("");
   const [error, setError] = useState("");
-  const encryptedkey = typeof window!=="undefined" ? window.localStorage.getItem("accessKey") :null;
-  useEffect(()=>{
-    const accessKey = encryptedkey && decryptKey(encryptedkey);
+  const [isVerifying, setIsVerifying] = useState(false);
 
-    if(path){
-        if(accessKey === process.env.NEXT_PUBLIC_ADMIN_PASSKEY) {
-           
-            setOpen(false);
-            router.push("/admin");
-            
-    
-        }
-        else{
-            setOpen(true)
-
-        }
-
-    }
-    
-
-  },[encryptedkey])
-  const validatePassKey=(e:React.MouseEvent<HTMLButtonElement,MouseEvent>)=>{
-    e.preventDefault()
-    if(passkey === process.env.NEXT_PUBLIC_ADMIN_PASSKEY) {
-        const encryptedkey = encryptKey(passkey);
-        localStorage.setItem("accessKey", encryptedkey);
+  const validatePassKey = async (e: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
+    e.preventDefault();
+    setIsVerifying(true);
+    try {
+      const result = await verifyAdminPasskey(passkey);
+      if (result.ok) {
         setOpen(false);
-        router.push("/admin");
-
-    }
-    else{
-        setError("Invalid Passkey. Please try again.");
+        // Full navigation: a client push can be dropped by the refresh Next triggers after the action sets a cookie.
+        window.location.assign("/admin");
+      } else {
+        setError(result.error ?? "Invalid Passkey. Please try again.");
         setPasskey("");
-  
+      }
+    } catch (err) {
+      console.error(err);
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setIsVerifying(false);
     }
-
-  }
+  };
   const closeModal = () => {
     setOpen(false);
     router.push("/");
@@ -109,7 +93,11 @@ const PassKeyModal = () => {
 
         </div>
         <AlertDialogFooter>
-          <AlertDialogAction onClick={(e)=>{validatePassKey(e)}} className="shad-primary-btn w-full">
+          <AlertDialogAction
+            onClick={(e) => { validatePassKey(e); }}
+            disabled={isVerifying || passkey.length < 6}
+            className="shad-primary-btn w-full"
+          >
             Enter Admin PassKey
           </AlertDialogAction>
         </AlertDialogFooter>

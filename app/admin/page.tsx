@@ -5,6 +5,11 @@ import StatCard from "@/components/StatCard";
 import { getRecentAppointmentList } from "@/lib/actions/appointment.actions";
 import {DataTable} from "@/components/table/DataTable";
 import {columns} from "@/components/table/columns";
+import { redirect } from "next/navigation";
+import { logoutAdmin } from "@/lib/actions/admin.actions";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const Admin = async() => {
     const appointments = await getRecentAppointmentList()
@@ -21,7 +26,20 @@ const Admin = async() => {
             className="h-8 w-fit "
           />
         </Link>
-        <p className="text-16-semibold">Admin Dashboard</p>
+        <div className="flex items-center gap-6">
+          <p className="text-16-semibold">Admin Dashboard</p>
+          <form
+            action={async () => {
+              "use server";
+              await logoutAdmin();
+              redirect("/");
+            }}
+          >
+            <button type="submit" className="text-14-regular text-dark-600 hover:text-green-500">
+              Log out
+            </button>
+          </form>
+        </div>
       </header>
       <main className="admin-main">
         <section className="w-full space-y-4">

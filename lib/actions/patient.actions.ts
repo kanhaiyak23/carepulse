@@ -5,31 +5,23 @@ import { parseStringify } from "../utils"
 import { InputFile } from "node-appwrite/file"
 import { storage } from "../appwrite.config"
 export const createUser = async (user: CreateUserParams) => {
-    console.log("Creating user with data:", user); // Log incoming user data
-
     try {
         const newuser = await users.create(ID.unique(), user.email, user.phone, undefined, user.name);
-        console.log("User created successfully:", newuser); // Log newly created user
-        return newuser;
+        return parseStringify(newuser);
     } catch (error: any) {
-        console.error("Error creating user:", JSON.stringify(error, null, 2)); // Detailed error log
-
-        if (error?.code === 409) {
-            console.log("User already exists, attempting to retrieve existing user...");
-            const documents = await users.list([Query.equal('email', [user.email])]);
-            console.log("Documents returned from list:", documents); // Log the result of the list query
-
-            if (documents?.users.length > 0) {
-                console.log("Returning existing user:", documents.users[0]); // Log the existing user
-                return documents.users[0];
-            } else {
-                console.warn("No user found with email:", user.email); // Log a warning if no user found
-                return null; // or handle this case as needed
-            }
-        } else {
-            console.error("Unexpected error creating user:", error);
-            throw error; // Rethrow unexpected errors
+        if (error?.code !== 409) {
+            console.error("Error creating user:", error);
+            throw error;
         }
+        // Returning patient: the email or phone is already registered, so look up the existing account.
+        const byEmail = await users.list([Query.equal('email', [user.email])]);
+        if (byEmail.users.length > 0) return parseStringify(byEmail.users[0]);
+
+        const byPhone = await users.list([Query.equal('phone', [user.phone])]);
+        if (byPhone.users.length > 0) return parseStringify(byPhone.users[0]);
+
+        console.warn("User already exists but could not be found by email or phone");
+        return null;
     }
 };
 
@@ -65,13 +57,15 @@ export const registerPatient = async ({ identificationDocument, ...patient }: Re
         if (identificationDocument) {
             const inputFile = InputFile.fromBuffer(
                 identificationDocument?.get('blobFile') as Blob,
-                identificationDocument?.get('filename') as string,
+                identificationDocument?.get('fileName') as string,
             )
             file = await storage.createFile(BUCKET_ID!, ID.unique(), inputFile);
             }
             const newPatient = await database.createDocument(DATABASE_ID!, PATIENT_COLLECTION_ID!, ID.unique(), {
                 identificationDocumentId: file?.$id || null,
-                identificationDocumentUrl: `${ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${file?.$id}/view?project=${PROJECT_ID}`,
+                identificationDocumentUrl: file
+                    ? `${ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${file.$id}/view?project=${PROJECT_ID}`
+                    : null,
                 ...patient
             })
             return parseStringify(newPatient)

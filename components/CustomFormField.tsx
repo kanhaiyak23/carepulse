@@ -78,6 +78,7 @@ const RenderField = ({ field, props }: { field: any; props: CustomProps }) => {
             defaultCountry="US"
             international
             withCountryCallingCode
+            value={field.value}
             onChange={field.onChange}
             className="input-phone"
           />
@@ -112,7 +113,7 @@ const RenderField = ({ field, props }: { field: any; props: CustomProps }) => {
     case FormFieldType.SELECT:
       return (
         <FormControl>
-          <Select {...field} onValueChange={(value) => field.onChange(value)} defaultValue={field.Value}  >
+          <Select {...field} onValueChange={(value) => field.onChange(value)} defaultValue={field.value}  >
             <FormControl>
               <SelectTrigger className="shad-select-trigger">
                 <SelectValue placeholder={placeholder} />
@@ -135,7 +136,7 @@ const RenderField = ({ field, props }: { field: any; props: CustomProps }) => {
     case FormFieldType.CHECKBOX:
       return(<FormControl>
         <div className="flex items-center gap-4">
-          <Checkbox id={props.name} checked={field.checked} onCheckedChange={field.onChange}/>
+          <Checkbox id={props.name} checked={field.value} onCheckedChange={field.onChange}/>
           <label htmlFor={props.name} className="checkbox-label" >{props.label}</label>
 
         </div>

@@ -28,20 +28,22 @@ import { FileUploader } from "../FileUploader";
 const RegisterForm = ({ user }: { user: User }) => {
   const router = useRouter();
   const [isLoading, setisLoading] = useState(false);
+  const [error, setError] = useState("");
   // 1. Define your form.
   const form = useForm<z.infer<typeof PatientFormValidation>>({
     resolver: zodResolver(PatientFormValidation),
     defaultValues: {
       ...PatientFormDefaultValues,
-      name: "",
-      email: "",
-      phone: "",
+      name: user?.name ?? "",
+      email: user?.email ?? "",
+      phone: user?.phone ?? "",
     },
   });
 
   // 2. Define a submit handler.
   async function onSubmit(values: z.infer<typeof PatientFormValidation>) {
     setisLoading(true);
+    setError("");
     let formData;
     if (
       values.identificationDocument &&
@@ -67,12 +69,14 @@ const RegisterForm = ({ user }: { user: User }) => {
       const patient = await registerPatient(patientData);
       if (patient) {
         router.push(`/patients/${user.$id}/new-appointment`);
+        return;
       }
+      setError("We couldn't save your details. Please try again.");
     } catch (err) {
       console.error(err);
-      setisLoading(false);
-      return;
+      setError("Something went wrong. Please try again.");
     }
+    setisLoading(false);
   }
   return (
     <Form {...form}>
@@ -355,6 +359,8 @@ const RegisterForm = ({ user }: { user: User }) => {
             privacy policy"
           />
         </section>
+
+        {error && <p className="shad-error text-14-regular" role="alert">{error}</p>}
 
         <SubmitButton isLoading={isLoading}>Submit and Continue</SubmitButton>
       </form>
