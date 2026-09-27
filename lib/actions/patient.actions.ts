@@ -4,21 +4,28 @@ import { BUCKET_ID, DATABASE_ID, PATIENT_COLLECTION_ID, PROJECT_ID, database, us
 import { parseStringify } from "../utils"
 import { InputFile } from "node-appwrite/file"
 import { storage } from "../appwrite.config"
+const findUser = async (field: 'email' | 'phone', value: string) => {
+    const { users: found } = await users.list([Query.equal(field, [value]), Query.limit(1)]);
+    return found[0];
+}
+
+// Only the id goes back to the browser; the full Appwrite user record stays on the server.
 export const createUser = async (user: CreateUserParams) => {
+    // Most sign-ins are returning patients, so look them up first: one Appwrite call instead of a failed create plus a lookup.
+    const existing = await findUser('email', user.email);
+    if (existing) return { $id: existing.$id };
+
     try {
         const newuser = await users.create(ID.unique(), user.email, user.phone, undefined, user.name);
-        return parseStringify(newuser);
+        return { $id: newuser.$id };
     } catch (error: any) {
         if (error?.code !== 409) {
             console.error("Error creating user:", error);
             throw error;
         }
-        // Returning patient: the email or phone is already registered, so look up the existing account.
-        const byEmail = await users.list([Query.equal('email', [user.email])]);
-        if (byEmail.users.length > 0) return parseStringify(byEmail.users[0]);
-
-        const byPhone = await users.list([Query.equal('phone', [user.phone])]);
-        if (byPhone.users.length > 0) return parseStringify(byPhone.users[0]);
+        // Created by a concurrent request, or the phone number belongs to an existing account.
+        const conflicting = (await findUser('email', user.email)) ?? (await findUser('phone', user.phone));
+        if (conflicting) return { $id: conflicting.$id };
 
         console.warn("User already exists but could not be found by email or phone");
         return null;

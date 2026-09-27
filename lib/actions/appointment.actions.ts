@@ -4,11 +4,14 @@ import { ID, Query } from "node-appwrite";
 import { formatDateTime } from "../utils";
 import { parseStringify } from "../utils";
 import { Appointment } from "@/types/appwrite.types";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { assertAdmin } from "./admin.actions";
+
+const APPOINTMENTS_TAG = 'appointments'
 export const createAppointment = async (appointment: CreateAppointmentParams) => {
     try {
         const newAppointment = await database.createDocument(DATABASE_ID!, APPOINTMENT_COLLECTION_ID!, ID.unique(), appointment)
+        revalidateTag(APPOINTMENTS_TAG)
         revalidatePath('/admin')
         return parseStringify(newAppointment)
     }
@@ -28,39 +31,42 @@ export const getAppointment = async (appointmentId: string) => {
     }
 }
 
+// Cached until an appointment is created or updated (revalidateTag below), and at most 60s old
+// so changes made directly in the Appwrite console still show up.
+const getCachedAppointmentList = unstable_cache(async () => {
+    const appointments = await database.listDocuments(DATABASE_ID!, APPOINTMENT_COLLECTION_ID!, [Query.orderDesc('$createdAt')])
+    const initialCounts = {
+        scheduledCount: 0, pendingCount: 0, cancelledCount: 0
+    }
+    const counts = (appointments.documents as Appointment[]).reduce((acc, appointment) => {
+        switch (appointment.status) {
+            case 'scheduled':
+                acc.scheduledCount++
+                break;
+            case 'pending':
+                acc.pendingCount++
+                break;
+            case 'cancelled':
+                acc.cancelledCount++
+                break;
+        }
+        return acc
+    }, initialCounts)
+    return parseStringify({
+        totalCount: appointments.total, ...counts,
+        documents: appointments.documents
+    })
+}, [APPOINTMENTS_TAG], { tags: [APPOINTMENTS_TAG], revalidate: 60 })
+
 export const getRecentAppointmentList = async () => {
     await assertAdmin()
     try {
-        const appointments = await database.listDocuments(DATABASE_ID!, APPOINTMENT_COLLECTION_ID!, [Query.orderDesc('$createdAt')])
-        const initialCounts = {
-            scheduledCount: 0, pendingCount: 0, cancelledCount: 0
-        }
-        const counts = (appointments.documents as Appointment[]).reduce((acc, appointment) => {
-            switch (appointment.status) {
-                case 'scheduled':
-                    acc.scheduledCount++
-                    break;
-                case 'pending':
-                    acc.pendingCount++
-                    break;
-                case 'cancelled':
-                    acc.cancelledCount++
-                    break;
-            }
-            return acc
-        }, initialCounts)
-        const data = {
-            totalCount: appointments.total, ...counts,
-            documents: appointments.documents
-        }
-        return parseStringify(data)
-
+        return await getCachedAppointmentList()
     }
     catch (err) {
         console.error("Error getting recent appointment list:", err);
         throw err;
     }
-
 }
 export const updateAppointment = async ({ appointmentId, userId, appointment, type }: UpdateAppointmentParams) => {
     await assertAdmin()
@@ -79,6 +85,7 @@ export const updateAppointment = async ({ appointmentId, userId, appointment, ty
             await sendSMSNotification(userId, smsMessage);
         }
 
+        revalidateTag(APPOINTMENTS_TAG)
         revalidatePath('/admin') //used for show updates
         return parseStringify(updatedAppointment)
     }
@@ -88,7 +95,8 @@ export const updateAppointment = async ({ appointmentId, userId, appointment, ty
 
 
 }
-export const sendSMSNotification = async (userId: string, content: string) => {
+// Not exported: exports of a "use server" file are public endpoints, and this would let anyone send SMS.
+const sendSMSNotification = async (userId: string, content: string) => {
     try {
         const message = await messaging.createSms(ID.unique(), content, [], [userId])
         return parseStringify(message)

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const database = { listDocuments: vi.fn(), updateDocument: vi.fn(), createDocument: vi.fn(), getDocument: vi.fn() };
 const messaging = { createSms: vi.fn() };
 const revalidatePath = vi.fn();
+const revalidateTag = vi.fn();
 let isAdmin = true;
 
 vi.mock("@/lib/appwrite.config", () => ({
@@ -11,16 +12,19 @@ vi.mock("@/lib/appwrite.config", () => ({
   DATABASE_ID: "db",
   APPOINTMENT_COLLECTION_ID: "appointments",
 }));
-vi.mock("next/cache", () => ({ revalidatePath }));
+vi.mock("next/cache", () => ({
+  revalidatePath,
+  revalidateTag,
+  unstable_cache: (fn: () => unknown) => fn,
+}));
 vi.mock("@/lib/actions/admin.actions", () => ({
   assertAdmin: async () => {
     if (!isAdmin) throw new Error("Unauthorized");
   },
 }));
 
-const { createAppointment, getRecentAppointmentList, updateAppointment } = await import(
-  "@/lib/actions/appointment.actions"
-);
+const actions = await import("@/lib/actions/appointment.actions");
+const { createAppointment, getRecentAppointmentList, updateAppointment } = actions;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -68,6 +72,7 @@ describe("updateAppointment", () => {
     expect(await updateAppointment(params)).toMatchObject({ $id: "a1" });
     expect(messaging.createSms).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("John Green"), [], ["u1"]);
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidateTag).toHaveBeenCalledWith("appointments");
   });
 
   it("includes the cancellation reason in the SMS", async () => {
@@ -93,5 +98,12 @@ describe("createAppointment", () => {
     });
     expect(result).toMatchObject({ $id: "a2" });
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidateTag).toHaveBeenCalledWith("appointments");
+  });
+});
+
+describe("public server actions", () => {
+  it("does not expose SMS sending as a callable action", () => {
+    expect(Object.keys(actions)).not.toContain("sendSMSNotification");
   });
 });

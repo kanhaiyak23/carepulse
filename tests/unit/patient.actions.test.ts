@@ -27,42 +27,49 @@ beforeEach(() => {
 });
 
 describe("createUser (patient sign-in)", () => {
+  const none = { users: [] };
+
+  it("signs a returning patient in with a single lookup", async () => {
+    users.list.mockResolvedValueOnce({ users: [{ $id: "existing", email: input.email, phone: input.phone }] });
+    expect(await createUser(input)).toEqual({ $id: "existing" });
+    expect(users.list).toHaveBeenCalledTimes(1);
+    expect(users.create).not.toHaveBeenCalled();
+  });
+
   it("creates a new user", async () => {
+    users.list.mockResolvedValueOnce(none);
     users.create.mockResolvedValue({ $id: "u1", ...input });
-    expect(await createUser(input)).toMatchObject({ $id: "u1" });
+    expect(await createUser(input)).toEqual({ $id: "u1" });
     expect(users.create).toHaveBeenCalledWith(expect.any(String), input.email, input.phone, undefined, input.name);
   });
 
-  it("signs a returning patient in by email", async () => {
-    users.create.mockRejectedValue(conflict);
-    users.list.mockResolvedValueOnce({ users: [{ $id: "existing" }] });
-    expect(await createUser(input)).toEqual({ $id: "existing" });
-    expect(users.list).toHaveBeenCalledTimes(1);
+  it("returns only the id, never the full user record", async () => {
+    users.list.mockResolvedValueOnce({ users: [{ $id: "u1", phone: input.phone, hashOptions: {}, labels: [] }] });
+    expect(Object.keys((await createUser(input))!)).toEqual(["$id"]);
   });
 
   it("falls back to phone when the email changed but the phone is registered", async () => {
+    users.list.mockResolvedValueOnce(none).mockResolvedValueOnce(none).mockResolvedValueOnce({ users: [{ $id: "by-phone" }] });
     users.create.mockRejectedValue(conflict);
-    users.list.mockResolvedValueOnce({ users: [] }).mockResolvedValueOnce({ users: [{ $id: "by-phone" }] });
     expect(await createUser(input)).toEqual({ $id: "by-phone" });
-    expect(users.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles a concurrent sign-up that created the same email first", async () => {
+    users.list.mockResolvedValueOnce(none).mockResolvedValueOnce({ users: [{ $id: "racer" }] });
+    users.create.mockRejectedValue(conflict);
+    expect(await createUser(input)).toEqual({ $id: "racer" });
   });
 
   it("returns null when the conflicting account can't be found", async () => {
+    users.list.mockResolvedValue(none);
     users.create.mockRejectedValue(conflict);
-    users.list.mockResolvedValue({ users: [] });
     expect(await createUser(input)).toBeNull();
   });
 
   it("rethrows backend failures so the form can show an error", async () => {
+    users.list.mockResolvedValueOnce(none);
     users.create.mockRejectedValue(Object.assign(new Error("paused"), { code: 403 }));
     await expect(createUser(input)).rejects.toThrow("paused");
-    expect(users.list).not.toHaveBeenCalled();
-  });
-
-  it("returns a plain serialisable object", async () => {
-    users.create.mockResolvedValue({ $id: "u1", registration: new Date(0) });
-    const user = await createUser(input);
-    expect(user.registration).toBe("1970-01-01T00:00:00.000Z");
   });
 });
 
